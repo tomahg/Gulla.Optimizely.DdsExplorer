@@ -45,9 +45,9 @@ namespace Gulla.Optimizely.DdsExplorer.Controllers
 
         private IActionResult Page(string view, string storeName)
         {
-            // The CMS shell's React chrome (<platform-navigation>) polls
-            // /EPiServer/CMS/stores/notification via axios, which expects a XSRF-TOKEN cookie.
-            // GetAndStoreTokens sets that cookie; without it the poll 400s.
+            // The request token is what dds-explorer.js sends with its API calls. The CMS shell's
+            // own chrome takes its token from the hidden field @Html.AntiForgeryToken() renders
+            // in _Layout, which reuses the tokens generated here.
             var tokens = _antiforgery.GetAndStoreTokens(HttpContext);
 
             return View(view, new DdsExplorerViewModel

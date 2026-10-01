@@ -8,8 +8,8 @@ namespace Gulla.Optimizely.DdsExplorer.Menu
     /// A <see cref="UrlMenuItem"/> that also counts as selected on any page below its URL.
     /// </summary>
     /// <remarks>
-    /// The shell decides which product's left rail a page shows on the server: the
-    /// <c>&lt;platform-navigation&gt;</c> tag helper renders <c>data-epi-product-id</c> from the
+    /// The shell decides which product's left rail a page shows on the server: the navigation
+    /// root that <c>CreatePlatformNavigationMenu()</c> emits carries <c>data-epi-product-id</c> from the
     /// menu item that <see cref="MenuItem.IsSelected"/> picks, and the base implementation only
     /// accepts an exact path match. On <c>/DdsExplorer/store/{name}</c> nothing matched, the
     /// product id came out empty, and the rail sat on its loading dots forever. Selecting this

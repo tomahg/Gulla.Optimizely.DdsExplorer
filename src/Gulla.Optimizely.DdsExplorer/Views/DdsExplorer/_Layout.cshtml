@@ -1,6 +1,7 @@
 @using EPiServer.Framework.Web
+@using EPiServer.Framework.Web.Mvc.Html
 @using EPiServer.Framework.Web.Resources
-@using EPiServer.Shell.UI.WebComponents
+@using EPiServer.Shell.Navigation
 @inject IRequiredClientResourceList RequiredResources
 @model DdsExplorerViewModel
 @{
@@ -14,13 +15,13 @@
     <meta charset="utf-8" />
     <title>@(Model.StoreName == null ? "DDS Explorer" : Model.StoreName + " – DDS Explorer")</title>
     <link rel="stylesheet" href="~/_content/Gulla.Optimizely.DdsExplorer/dds-explorer.css" asp-append-version="true" />
-    <required-client-resources area="@RenderingTags.Header" />
-    @Html.Raw(Html.RegisterOptimizelyWebComponents())
+    @Html.RequiredClientResources(RenderingTags.Header)
 </head>
 <body class="dds-ui">
-    <platform-navigation />
-    <episerver-common-settings />
-    <platform-navigation-wrapper>
+    @* Antiforgery token must come BEFORE CreatePlatformNavigationMenu() *@
+    @Html.AntiForgeryToken()
+    @Html.CreatePlatformNavigationMenu()
+    <div @Html.ApplyPlatformNavigation()>
         <div class="dds-page">
             @RenderBody()
         </div>
@@ -39,7 +40,7 @@
                 </div>
             </form>
         </dialog>
-    </platform-navigation-wrapper>
+    </div>
 
     <script>
         window.ddsExplorer = {
@@ -52,6 +53,6 @@
         };
     </script>
     <script src="~/_content/Gulla.Optimizely.DdsExplorer/dds-explorer.js" asp-append-version="true"></script>
-    <required-client-resources area="@RenderingTags.Footer" />
+    @Html.RequiredClientResources(RenderingTags.Footer)
 </body>
 </html>

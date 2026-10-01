@@ -208,7 +208,7 @@
             note.textContent = '';
             note.appendChild(el('strong', { text: 'This store\'s definition cannot be loaded. ' }));
             note.appendChild(document.createTextNode(
-                'Usually a property\'s type came from an assembly that is no longer installed — Search & Navigation (Find) stores on a CMS 13 site, for example. ' +
+                'Usually a property\'s type came from an assembly that is no longer installed — the stores of an add-on that has since been uninstalled, for example. ' +
                 'The store is shown read-only, straight from the database: types as stored text, collections and references as their raw rows. ' +
                 'It can still be deleted.'));
             note.appendChild(el('div', { className: 'dds-alert__detail' }, [el('code', { text: loadError })]));

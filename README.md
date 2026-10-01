@@ -1,11 +1,25 @@
-# Gulla.Optimizely.DdsExplorer
+# Gulla.Optimizely.DdsExplorer for CMS 12
 
-A **Dynamic Data Store explorer** for **Optimizely CMS 13**. Browse DDS stores, see their definitions, view and edit an item as JSON, and delete items, empty stores or delete stores entirely, from the settings area of the CMS.
+This is the readme for the CMS 12 version, the version for CMS 13 is [over here](https://github.com/tomahg/Gulla.Optimizely.DdsExplorer/tree/main).
+
+A **Dynamic Data Store explorer** for **Optimizely CMS 12**. Browse DDS stores, see their definitions, view and edit an item as JSON, and delete items, empty stores or delete stores entirely, from the settings area of the CMS.
+
+## Which version do I need?
+
+| Package version | Optimizely CMS | .NET |
+|---|---|---|
+| **1.x** (this branch) | CMS 12 | .NET 8 |
+| 2.x | CMS 13 | .NET 10 |
+
+The two lines are feature-identical. Only the CMS shell integration differs.
 
 ## Requirements
 
-- .NET 10
-- Optimizely CMS 13.1.1 or later (`EPiServer.CMS.Core` / `EPiServer.CMS.UI.Core`)
+- .NET 8
+- Optimizely CMS 12 with `EPiServer.CMS.UI.Core` **12.22.0 or later**.
+
+  12.22.0 is the first release with the shell API the menu item is registered through
+  (`IEPiProductMenuProvider`); earlier 12.x releases do not compile.
 
 ## Installation
 

@@ -9,8 +9,8 @@ namespace Gulla.Optimizely.DdsExplorer.Services
 {
     /// <summary>
     /// Reads a store straight from the DDS tables, for stores whose definition no longer loads —
-    /// typically because a property's type came from an assembly that is gone (Search &amp;
-    /// Navigation's stores on a CMS 13 site). DDS resolves every property type while loading a
+    /// typically because a property's type came from an assembly that is gone (an add-on that
+    /// has been uninstalled, for example). DDS resolves every property type while loading a
     /// definition and, for a collection or reference property whose type cannot be found, crashes
     /// with "Value cannot be null. (Parameter 'key')" instead of falling back.
     /// </summary>
