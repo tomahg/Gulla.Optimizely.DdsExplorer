@@ -1,5 +1,7 @@
 # Gulla.Optimizely.DdsExplorer
 
+This is the readme for the CMS 13 version, the version for CMS 13 is [over here](https://github.com/tomahg/Gulla.Optimizely.DdsExplorer/tree/cms12).
+
 A **Dynamic Data Store explorer** for **Optimizely CMS 13**. Browse DDS stores, see their definitions, view and edit an item as JSON, and delete items, empty stores or delete stores entirely, from the settings area of the CMS.
 
 ## Requirements
