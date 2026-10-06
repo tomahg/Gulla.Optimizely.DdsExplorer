@@ -10,11 +10,13 @@ namespace Gulla.Optimizely.DdsExplorer.Models
     /// </summary>
     public sealed class DdsPropertyDescriptor
     {
-        public DdsPropertyDescriptor(string name, Type clrType, PropertyMapType mapType)
+        /// <param name="readOnlyReason">Makes the property read-only for a reason of the caller's own, shown instead of the default one.</param>
+        public DdsPropertyDescriptor(string name, Type clrType, PropertyMapType mapType, string readOnlyReason = null)
         {
             Name = name;
             ClrType = clrType;
             MapType = mapType;
+            ReadOnlyReason = readOnlyReason;
         }
 
         public string Name { get; }
@@ -27,6 +29,9 @@ namespace Gulla.Optimizely.DdsExplorer.Models
 
         public PropertyMapType MapType { get; }
 
+        /// <summary>Set when the property is read-only for a reason other than its type and mapping.</summary>
+        public string ReadOnlyReason { get; }
+
         public string TypeName => ClrType == null ? "(unresolved type)" : FriendlyTypeName(ClrType);
 
         /// <summary>
@@ -34,7 +39,7 @@ namespace Gulla.Optimizely.DdsExplorer.Models
         /// references live in other rows or stores; re-saving them from JSON would need a
         /// <see cref="TypeToStoreMapper"/> the explorer cannot know, so they are left untouched.
         /// </summary>
-        public bool Editable => MapType == PropertyMapType.Inline && ClrType != null && DdsItemConverter.IsSupported(ClrType);
+        public bool Editable => ReadOnlyReason == null && MapType == PropertyMapType.Inline && ClrType != null && DdsItemConverter.IsSupported(ClrType);
 
         internal static string FriendlyTypeName(Type type)
         {

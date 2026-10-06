@@ -125,6 +125,11 @@ namespace Gulla.Optimizely.DdsExplorer.Services
 
         internal static string ReadOnlyReason(DdsPropertyDescriptor property)
         {
+            if (property.ReadOnlyReason != null)
+            {
+                return property.ReadOnlyReason;
+            }
+
             if (property.ClrType == null)
             {
                 return "Read-only: its type could not be loaded.";

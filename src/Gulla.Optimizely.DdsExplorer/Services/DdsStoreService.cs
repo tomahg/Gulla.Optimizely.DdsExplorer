@@ -16,7 +16,14 @@ namespace Gulla.Optimizely.DdsExplorer.Services
     {
         private const int PreviewColumnCount = 6;
 
-        private static readonly JsonSerializerOptions Indented = new() { WriteIndented = true };
+        // Relaxed escaping keeps type names (List`1) and non-ASCII text (æøå) readable in the
+        // editor. Safe here: the document is shown and edited as text, never put into HTML or a
+        // script, and the version hash is computed from the default-escaped form, not this one.
+        private static readonly JsonSerializerOptions Indented = new()
+        {
+            WriteIndented = true,
+            Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+        };
 
         private readonly DynamicDataStoreFactory _factory;
         private readonly IDataStoreProviderFactory _providerFactory;
@@ -203,10 +210,17 @@ namespace Gulla.Optimizely.DdsExplorer.Services
 
         public SaveResult SaveItem(string storeName, string id, string json, string version, string user)
         {
-            var store = OpenStore(storeName);
-            if (store == null || !Identity.TryParse(id, out var identity))
+            if (!Identity.TryParse(id, out var identity))
             {
                 return new SaveResult { NotFound = true };
+            }
+
+            var store = OpenForReading(storeName, out var loadError);
+            if (store == null)
+            {
+                return loadError == null
+                    ? new SaveResult { NotFound = true }
+                    : SaveRawItem(storeName, identity, json, version, user, loadError);
             }
 
             var bag = store.LoadAsPropertyBag(identity);
@@ -426,6 +440,8 @@ namespace Gulla.Optimizely.DdsExplorer.Services
                 error = ex.Message;
             }
 
+            var editable = DescribeRaw(properties).Where(p => p.Editable).Select(p => p.Name).ToHashSet(StringComparer.Ordinal);
+
             return new StoreDetails
             {
                 Name = storeName,
@@ -439,7 +455,7 @@ namespace Gulla.Optimizely.DdsExplorer.Services
                     Name = p.Name,
                     Type = ShortTypeName(p.TypeName),
                     MapType = p.MapType,
-                    Editable = false
+                    Editable = editable.Contains(p.Name)
                 }).ToList(),
                 Error = error
             };
@@ -477,7 +493,223 @@ namespace Gulla.Optimizely.DdsExplorer.Services
 
         private ItemDetails GetRawItem(string storeName, Identity identity, string loadError)
         {
-            var properties = _raw.GetProperties(storeName);
+            var document = GetRawDocument(storeName, identity, out var properties);
+            if (document == null)
+            {
+                return null;
+            }
+
+            var descriptors = DescribeRaw(properties);
+            var canEdit = descriptors.Any(p => p.Editable);
+
+            return new ItemDetails
+            {
+                Id = document[DdsItemSerializer.IdKey]?.GetValue<string>(),
+                Json = document.ToJsonString(Indented),
+                Version = DdsItemSerializer.VersionOf(document),
+                Raw = true,
+                CanEdit = canEdit,
+                CannotEditReason = canEdit ? null : "the store definition cannot be loaded (" + loadError + "), and none of the item's values can be edited straight in the database.",
+                ReadOnlyProperties = descriptors.Where(p => !p.Editable).Select(p => p.Name).ToList()
+            };
+        }
+
+        /// <summary>
+        /// Saves an item of a store whose definition does not load, straight to its columns in the
+        /// DDS table. Only inline values can change, and only where the stored type still resolves
+        /// and the column is known, so each value is checked against its declared type as usual.
+        /// </summary>
+        private SaveResult SaveRawItem(string storeName, Identity identity, string json, string version, string user, string loadError)
+        {
+            var original = GetRawDocument(storeName, identity, out var properties);
+            if (original == null)
+            {
+                return new SaveResult { NotFound = true };
+            }
+
+            if (!string.Equals(version, DdsItemSerializer.VersionOf(original), StringComparison.Ordinal))
+            {
+                return new SaveResult
+                {
+                    Conflict = true,
+                    Errors = [new FieldError(null, "The item has changed since it was opened. Copy your edits, then close and reopen the item to edit the current version.")]
+                };
+            }
+
+            var descriptors = DescribeRaw(properties);
+            if (!descriptors.Any(p => p.Editable))
+            {
+                return Failed(new FieldError(null, "None of this item's values can be edited straight in the database."));
+            }
+
+            var conversion = _converter.Convert(json ?? "", original, descriptors);
+            if (!conversion.Success)
+            {
+                return new SaveResult { Errors = conversion.Errors };
+            }
+
+            if (conversion.Changes.Count == 0)
+            {
+                return new SaveResult { Success = true, ChangedProperties = [] };
+            }
+
+            var byName = properties.ToDictionary(p => p.Name, StringComparer.Ordinal);
+            var columns = new List<(RawProperty, object)>();
+            var errors = new List<FieldError>();
+            foreach (var change in conversion.Changes)
+            {
+                var property = byName[change.Key];
+                if (TryToStorage(change.Value, RawStoreReader.StorageType(property.ColumnName), out var stored))
+                {
+                    columns.Add((property, stored));
+                }
+                else
+                {
+                    errors.Add(new FieldError(change.Key, "The value does not fit the database column " + property.ColumnName + "."));
+                }
+            }
+
+            if (errors.Count > 0)
+            {
+                return Failed(errors.ToArray());
+            }
+
+            try
+            {
+                _raw.UpdateColumns(storeName, identity.StoreId, columns);
+            }
+            catch (Exception ex) when (ex is System.Data.Common.DbException or InvalidOperationException)
+            {
+                _logger.LogWarning(ex, "DDS Explorer could not save item {ItemId} in store {StoreName} to the database.", identity, storeName);
+                return Failed(new FieldError(null, "The database refused the change: " + ex.Message));
+            }
+
+            _logger.LogInformation(
+                "DDS Explorer: {User} edited item {ItemId} in store {StoreName} straight in the database, as the store definition cannot be loaded ({LoadError}). Changed properties: {ChangedProperties}.",
+                user, identity, storeName, loadError, string.Join(", ", conversion.Changes.Keys));
+
+            return new SaveResult { Success = true, ChangedProperties = conversion.Changes.Keys.ToList() };
+        }
+
+        /// <summary>
+        /// The properties of a store whose definition does not load, as the converter sees them.
+        /// ItemType comes first: the raw document shows it, but it can never change. An inline
+        /// property is editable when its stored type still resolves to one the converter handles
+        /// and its column is a known DDS column, so the value can be checked and written.
+        /// </summary>
+        internal static IReadOnlyList<DdsPropertyDescriptor> DescribeRaw(IReadOnlyList<RawProperty> properties)
+        {
+            var result = new List<DdsPropertyDescriptor>
+            {
+                new(RawItemTypeKey, typeof(string), PropertyMapType.Inline, "Read-only: the type the item is loaded as cannot be changed.")
+            };
+
+            foreach (var property in properties)
+            {
+                var mapType = Enum.TryParse<PropertyMapType>(property.MapType, out var parsed) ? parsed : (PropertyMapType?)null;
+                var clrType = ResolveType(property.TypeName);
+
+                string reason = null;
+                if (mapType == null)
+                {
+                    reason = "Read-only: its mapping (" + property.MapType + ") is not known.";
+                }
+                else if (mapType == PropertyMapType.Inline && clrType != null)
+                {
+                    var storage = RawStoreReader.StorageType(property.ColumnName);
+                    if (storage == null || storage == typeof(byte[]) || property.ColumnRowIndex == null)
+                    {
+                        reason = "Read-only: its database column (" + (property.ColumnName ?? "none") + ") cannot be written here.";
+                    }
+                    else if ((Nullable.GetUnderlyingType(clrType) ?? clrType) == typeof(Identity))
+                    {
+                        reason = "Read-only: Identity values cannot be edited straight in the database.";
+                    }
+                }
+
+                result.Add(new DdsPropertyDescriptor(property.Name, clrType, mapType ?? PropertyMapType.Inline, reason));
+            }
+
+            return result;
+        }
+
+        private const string RawItemTypeKey = "ItemType";
+
+        private static Type ResolveType(string typeName)
+        {
+            if (string.IsNullOrEmpty(typeName))
+            {
+                return null;
+            }
+
+            try
+            {
+                return Type.GetType(typeName, throwOnError: false);
+            }
+            catch (Exception ex) when (ex is System.IO.FileLoadException or BadImageFormatException or ArgumentException or TypeLoadException)
+            {
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// Converts a value of the declared type to what its column holds: an enum becomes its
+        /// number, a char a one-character string, a byte an int, and so on.
+        /// </summary>
+        internal static bool TryToStorage(object value, Type storage, out object stored)
+        {
+            stored = null;
+            if (value == null)
+            {
+                return true;
+            }
+
+            if (storage == null)
+            {
+                return false;
+            }
+
+            if (value.GetType() == storage)
+            {
+                stored = value;
+                return true;
+            }
+
+            if (value is Enum)
+            {
+                value = Convert.ChangeType(value, Enum.GetUnderlyingType(value.GetType()), System.Globalization.CultureInfo.InvariantCulture);
+            }
+
+            if (value is not IConvertible || storage == typeof(Guid) || storage == typeof(byte[]))
+            {
+                return false;
+            }
+
+            if (storage == typeof(DateTime) || storage == typeof(bool))
+            {
+                // Convert.ChangeType would turn numbers into booleans and strings into dates;
+                // a column of those types only takes a value that already is one.
+                return false;
+            }
+
+            try
+            {
+                stored = Convert.ChangeType(value, storage, System.Globalization.CultureInfo.InvariantCulture);
+                return true;
+            }
+            catch (Exception ex) when (ex is InvalidCastException or OverflowException or FormatException)
+            {
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// The item as read straight from the DDS tables: Id, ItemType, then every active property
+        /// in definition order. Null when the store or the item does not exist.
+        /// </summary>
+        private System.Text.Json.Nodes.JsonObject GetRawDocument(string storeName, Identity identity, out IReadOnlyList<RawProperty> properties)
+        {
+            properties = _raw.GetProperties(storeName);
             var row = properties == null ? null : _raw.GetRow(storeName, identity.StoreId);
             if (row == null)
             {
@@ -489,7 +721,7 @@ namespace Gulla.Optimizely.DdsExplorer.Services
             var document = new System.Text.Json.Nodes.JsonObject
             {
                 [DdsItemSerializer.IdKey] = row.TryGetValue("Id", out var id) ? id?.ToString() : identity.ToString(),
-                ["ItemType"] = row.TryGetValue("ItemType", out var itemType) ? ShortTypeName(itemType?.ToString()) : null
+                [RawItemTypeKey] = row.TryGetValue("ItemType", out var itemType) ? ShortTypeName(itemType?.ToString()) : null
             };
 
             foreach (var property in properties)
@@ -521,15 +753,7 @@ namespace Gulla.Optimizely.DdsExplorer.Services
                 document[property.Name] = elements.Length == 0 ? null : new System.Text.Json.Nodes.JsonArray(elements);
             }
 
-            return new ItemDetails
-            {
-                Id = document[DdsItemSerializer.IdKey]?.GetValue<string>(),
-                Json = document.ToJsonString(Indented),
-                Raw = true,
-                CanEdit = false,
-                CannotEditReason = "the store definition cannot be loaded (" + loadError + "), so this item is shown read-only, straight from the database.",
-                ReadOnlyProperties = properties.Select(p => p.Name).ToList()
-            };
+            return document;
         }
 
         /// <summary>

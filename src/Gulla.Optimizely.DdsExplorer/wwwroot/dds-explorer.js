@@ -200,8 +200,8 @@
         var state = { page: 1, total: 0, pageSize: 50, columns: [], selected: new Set(), itemCount: null, raw: false };
 
         // Raw mode: the definition does not load, so the store is read straight from the DDS
-        // tables. Everything that writes through DDS is switched off; only Delete store remains,
-        // which the server carries out by name.
+        // tables. Everything that writes through DDS is switched off; what remains is editing inline
+        // values, which the server writes to their columns, and Delete store, carried out by name.
         function enterRawMode(loadError) {
             state.raw = true;
             var note = $('dds-store-raw');
@@ -209,8 +209,9 @@
             note.appendChild(el('strong', { text: 'This store\'s definition cannot be loaded. ' }));
             note.appendChild(document.createTextNode(
                 'Usually a property\'s type came from an assembly that is no longer installed — the stores of an add-on that has since been uninstalled, for example. ' +
-                'The store is shown read-only, straight from the database: types as stored text, collections and references as their raw rows. ' +
-                'It can still be deleted.'));
+                'The store is shown straight from the database: types as stored text, collections and references as their raw rows. ' +
+                'Inline values whose type still loads can be edited, written directly to their database columns; collections and references are read-only. ' +
+                'Items cannot be deleted one by one, but the store can be deleted.'));
             note.appendChild(el('div', { className: 'dds-alert__detail' }, [el('code', { text: loadError })]));
             note.hidden = false;
 
@@ -472,8 +473,9 @@
                 }
 
                 setEditing(false);
-                // A raw item is database rows, not something DDS can load, edit or delete.
-                edit.hidden = !!item.raw;
+                // A raw item is database rows, not something DDS can load or delete. Its inline
+                // values may still be editable, straight in their columns; otherwise there is no Edit.
+                edit.hidden = !!item.raw && !item.canEdit;
                 $('dds-item-delete').hidden = !!item.raw;
                 $('dds-item').showModal();
             });

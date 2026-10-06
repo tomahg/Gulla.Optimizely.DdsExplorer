@@ -71,7 +71,9 @@ The item is saved the way its owner would save it: loaded as its own CLR type, o
 
 A store whose definition no longer loads is badged **Broken** in the list.
 
-Such a store opens in **raw mode**, read straight from the DDS tables: the definition with its types as stored text, the items from the store's SQL view, and collections and references as their rows in `tblBigTableReference`. Nothing in raw mode can be edited, and neither items nor the store can be emptied, but the store can be **deleted**, which the explorer does by name, without loading the definition.
+Such a store opens in **raw mode**, read straight from the DDS tables: the definition with its types as stored text, the items from the store's SQL view, and collections and references as their rows in `tblBigTableReference`. Neither items nor the store can be emptied, but the store can be **deleted**, which the explorer does by name, without loading the definition.
+
+Items in raw mode can still be **edited**, within narrower limits: only inline properties whose stored type still loads (typically `string`, numbers, `bool`, `DateTime`, `Guid` and nullable forms) can change, and the new values are written straight to their columns in `tblBigTable`, in one transaction, the same way DDS's own save does. Values are shown and edited as the database holds them — an enum as its number, a `DateTime` without its kind. `ItemType`, collections, references, `Identity` and binary values are read-only. The same strict rules as above apply otherwise, including the check that the item has not changed since it was opened.
 
 ### Logging
 

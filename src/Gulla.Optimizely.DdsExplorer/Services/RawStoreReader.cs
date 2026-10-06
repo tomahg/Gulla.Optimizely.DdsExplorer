@@ -15,14 +15,17 @@ namespace Gulla.Optimizely.DdsExplorer.Services
     /// with "Value cannot be null. (Parameter 'key')" instead of falling back.
     /// </summary>
     /// <remarks>
-    /// Read-only by design. Relies on the SQL Server layout DDS itself uses:
+    /// Relies on the SQL Server layout DDS itself uses:
     /// <list type="bullet">
-    /// <item><c>tblBigTableStoreConfig</c> / <c>tblBigTableStoreInfo</c> — the definition, with property types as strings.</item>
+    /// <item><c>tblBigTableStoreConfig</c> / <c>tblBigTableStoreInfo</c> — the definition, with property types as strings and the column each inline property is kept in.</item>
     /// <item><c>[dbo].[VW_{store}]</c> — one view per store: Id, StoreId, ExternalId, ItemType, then one column per inline property.</item>
+    /// <item><c>tblBigTable</c> (or the store's own table) — the item's rows, one per <c>Row</c>, which the view reads.</item>
     /// <item><c>tblBigTableReference</c> — collection elements and references, keyed by the item's StoreId and property name.</item>
     /// </list>
-    /// Values are always passed as parameters. The one identifier that has to be spliced in, the
-    /// view name, is bracket-quoted with <c>]</c> doubled.
+    /// The only write is <see cref="UpdateColumns"/>, which sets inline columns the way DDS's own
+    /// save procedure does. Values are always passed as parameters. The identifiers that have to be
+    /// spliced in, view and table names, are bracket-quoted with <c>]</c> doubled; column names must
+    /// also match the DDS column naming.
     /// </remarks>
     public class RawStoreReader
     {
@@ -45,7 +48,7 @@ namespace Gulla.Optimizely.DdsExplorer.Services
 declare @storeId bigint;
 select @storeId = pkId from tblBigTableStoreConfig where StoreName = @StoreName;
 select @storeId;
-select PropertyName, PropertyMapType, PropertyType from tblBigTableStoreInfo
+select PropertyName, PropertyMapType, PropertyType, ColumnName, ColumnRowIndex from tblBigTableStoreInfo
 where fkStoreId = @storeId and Active = 1 order by PropertyIndex;";
                 AddParameter(command, "StoreName", storeName);
 
@@ -59,7 +62,10 @@ where fkStoreId = @storeId and Active = 1 order by PropertyIndex;";
                 var properties = new List<RawProperty>();
                 while (reader.Read())
                 {
-                    properties.Add(new RawProperty(reader.GetString(0), reader.GetString(1), reader.GetString(2)));
+                    properties.Add(new RawProperty(
+                        reader.GetString(0), reader.GetString(1), reader.GetString(2),
+                        reader.IsDBNull(3) ? null : reader.GetString(3),
+                        reader.IsDBNull(4) ? null : reader.GetInt32(4)));
                 }
 
                 return properties;
@@ -151,7 +157,97 @@ order by r.PropertyName, r.[Index], r.IsKey desc";
             });
         }
 
+        /// <summary>
+        /// Sets inline columns of one item, in a transaction: all of them or none. Each value must
+        /// already be of its column's <see cref="StorageType"/>.
+        /// </summary>
+        /// <exception cref="InvalidOperationException">A row the definition points at does not exist.</exception>
+        public void UpdateColumns(string storeName, long storeId, IReadOnlyList<(RawProperty Property, object Value)> changes)
+        {
+            if (changes.Count == 0)
+            {
+                return;
+            }
+
+            foreach (var change in changes)
+            {
+                if (StorageType(change.Property.ColumnName) == null || change.Property.ColumnRowIndex == null)
+                {
+                    throw new ArgumentException("Property " + change.Property.Name + " has no known column.", nameof(changes));
+                }
+            }
+
+            var db = _database();
+            db.ExecuteTransaction(() =>
+            {
+                string tableName;
+                using (var lookup = db.CreateCommand())
+                {
+                    lookup.CommandType = CommandType.Text;
+                    lookup.CommandText = "select TableName from tblBigTableStoreConfig where StoreName = @StoreName";
+                    AddParameter(lookup, "StoreName", storeName);
+                    tableName = lookup.ExecuteScalar() as string;
+                }
+
+                using var command = db.CreateCommand();
+                command.CommandType = CommandType.Text;
+                AddParameter(command, "StoreName", storeName);
+                AddParameter(command, "StoreId", storeId);
+
+                var sql = new System.Text.StringBuilder();
+                for (var i = 0; i < changes.Count; i++)
+                {
+                    var (property, value) = changes[i];
+                    sql.Append("update ").Append(TableName(tableName))
+                        .Append(" set [").Append(property.ColumnName).Append("] = @Value").Append(i)
+                        .Append(" where pkId = @StoreId and StoreName = @StoreName and [Row] = @Row").Append(i).Append(";\n");
+                    AddParameter(command, "Value" + i, value);
+                    AddParameter(command, "Row" + i, property.ColumnRowIndex.Value);
+                }
+
+                command.CommandText = sql.ToString();
+                var updated = command.ExecuteNonQuery();
+                if (updated != changes.Count)
+                {
+                    // Thrown inside the transaction, so nothing is kept.
+                    throw new InvalidOperationException("Expected to update " + changes.Count + " columns but updated " + updated + ". The item's rows do not match the store definition.");
+                }
+            });
+        }
+
+        private static readonly System.Text.RegularExpressions.Regex ColumnPattern =
+            new(@"^(?:Indexed_)?(Boolean|Integer|Long|DateTime|Guid|Float|Decimal|String|Binary)\d+$", System.Text.RegularExpressions.RegexOptions.Compiled);
+
+        /// <summary>
+        /// The CLR type a DDS column holds, from its name: String01 holds a string, Indexed_Integer02
+        /// an int. Null for a name that is not a DDS column, so such a column is never written.
+        /// </summary>
+        internal static Type StorageType(string columnName)
+        {
+            var match = columnName == null ? null : ColumnPattern.Match(columnName);
+            if (match == null || !match.Success)
+            {
+                return null;
+            }
+
+            return match.Groups[1].Value switch
+            {
+                "Boolean" => typeof(bool),
+                "Integer" => typeof(int),
+                "Long" => typeof(long),
+                "DateTime" => typeof(DateTime),
+                "Guid" => typeof(Guid),
+                "Float" => typeof(double),
+                "Decimal" => typeof(decimal),
+                "String" => typeof(string),
+                _ => typeof(byte[])
+            };
+        }
+
         internal static string ViewName(string storeName) => "[dbo].[VW_" + storeName.Replace("]", "]]") + "]";
+
+        internal static string TableName(string tableName) =>
+            "[dbo].[" + (string.IsNullOrEmpty(tableName) ? "tblBigTable" : tableName.Replace("]", "]]")) + "]";
 
         private static Dictionary<string, object> ReadRow(DbDataReader reader)
         {
@@ -174,5 +270,7 @@ order by r.PropertyName, r.[Index], r.IsKey desc";
     }
 
     /// <param name="TypeName">The .NET type as DDS stored it: an assembly-qualified name that may no longer resolve.</param>
-    public sealed record RawProperty(string Name, string MapType, string TypeName);
+    /// <param name="ColumnName">The column of the store's table that holds an inline property, such as String01.</param>
+    /// <param name="ColumnRowIndex">Which of the item's rows holds that column: a wide store spreads an item over several.</param>
+    public sealed record RawProperty(string Name, string MapType, string TypeName, string ColumnName = null, int? ColumnRowIndex = null);
 }
