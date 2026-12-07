@@ -1,3 +1,4 @@
+using EPiServer.Shell.Modules;
 using Gulla.Optimizely.DdsExplorer.Configuration;
 using Gulla.Optimizely.DdsExplorer.Services;
 using Gulla.Optimizely.DdsExplorer.ViewModels;
@@ -12,14 +13,20 @@ namespace Gulla.Optimizely.DdsExplorer.Controllers
     [Authorize(Policy = DdsExplorerAuthorizationPolicy.Default)]
     public class DdsExplorerController : Controller
     {
+        /// <summary>
+        /// Placeholder that starts the explorer's route templates. <see cref="DdsExplorerRouteConvention"/>
+        /// replaces it at startup with the path below the protected module root.
+        /// </summary>
         public const string RoutePrefix = "DdsExplorer";
 
         private readonly IAntiforgery _antiforgery;
         private readonly AntiforgeryOptions _antiforgeryOptions;
         private readonly SystemStoreClassifier _classifier;
+        private readonly string _basePath;
 
-        public DdsExplorerController(IAntiforgery antiforgery, IOptions<AntiforgeryOptions> antiforgeryOptions, SystemStoreClassifier classifier)
+        public DdsExplorerController(IAntiforgery antiforgery, IOptions<AntiforgeryOptions> antiforgeryOptions, SystemStoreClassifier classifier, IOptions<ProtectedModuleOptions> protectedModuleOptions)
         {
+            _basePath = DdsExplorerRoute.BasePath(protectedModuleOptions.Value);
             _antiforgery = antiforgery;
             _antiforgeryOptions = antiforgeryOptions.Value;
             _classifier = classifier;
@@ -52,6 +59,7 @@ namespace Gulla.Optimizely.DdsExplorer.Controllers
 
             return View(view, new DdsExplorerViewModel
             {
+                Root = Url.Content("~/" + _basePath),
                 StoreName = storeName,
                 IsSystemStore = storeName != null && _classifier.IsSystem(storeName),
                 AntiforgeryHeaderName = tokens.HeaderName ?? _antiforgeryOptions.HeaderName ?? "RequestVerificationToken",

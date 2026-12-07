@@ -4,7 +4,7 @@
 @inject IRequiredClientResourceList RequiredResources
 @model DdsExplorerViewModel
 @{
-    var root = Url.Content("~/" + Gulla.Optimizely.DdsExplorer.Controllers.DdsExplorerController.RoutePrefix);
+    var root = Model.Root;
     RequiredResources.Require("epi.shell.ui");
     RequiredResources.Require("epi-cms.widgets.base");
 }
