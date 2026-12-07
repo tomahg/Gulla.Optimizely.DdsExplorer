@@ -29,6 +29,7 @@ The explorer lives below the protected module root, at `/Optimizely/Gulla.Optimi
 
 - **Stores** — every store with its item count and number of properties, filterable by name. Stores that look like they belong to Optimizely are badged **System**.
 - **A store** — its definition (each property's name, CLR type, mapping kind and whether it can be edited here) and its items, 50 per page. Paging runs in SQL, so large stores are fine.
+  The search field above the items finds every item where some value contains the text, case-insensitively: the Id, every inline property, and the elements of collections and references. Values are matched as they are stored, so an enum is found by its number, a boolean by `true`/`false` and a date by its ISO 8601 form. The search runs in SQL too, and the result is paged like the full list.
 - **An item** — click its Id to open it as JSON. From there it can be edited or deleted.
 
 ### Deleting

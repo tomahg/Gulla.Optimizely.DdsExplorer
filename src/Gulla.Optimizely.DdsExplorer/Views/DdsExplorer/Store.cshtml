@@ -34,7 +34,10 @@
 
     <div class="dds-list-header">
         <h2 class="dds-list-header__title">Items <span id="dds-item-total" class="dds-muted"></span></h2>
-        <button type="button" class="dds-button dds-button--danger" id="dds-delete-selected" disabled>Delete selected</button>
+        <div class="dds-list-header__actions">
+            <input type="search" id="dds-item-search" class="dds-input dds-input--search" placeholder="Search all values" aria-label="Search all values in the store" />
+            <button type="button" class="dds-button dds-button--danger" id="dds-delete-selected" disabled>Delete selected</button>
+        </div>
     </div>
 
     <div class="dds-table-scroll">

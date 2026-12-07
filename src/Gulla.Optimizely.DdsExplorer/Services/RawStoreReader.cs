@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Data;
 using System.Data.Common;
+using System.Linq;
 using EPiServer.Data;
 using EPiServer.ServiceLocation;
 
@@ -151,6 +152,124 @@ order by r.PropertyName, r.[Index], r.IsKey desc";
             });
         }
 
+        /// <summary>
+        /// One page of the items where any value contains <paramref name="term"/>: every column of
+        /// the store's view (Id included, binary columns excepted), and every collection element
+        /// and reference in <c>tblBigTableReference</c>. Case-insensitive, whatever the database
+        /// collation. Ordered by StoreId, like <see cref="GetPage"/>.
+        /// </summary>
+        /// <returns>The view rows of the page, and how many items match in all.</returns>
+        public RawSearchResult Search(string storeName, string term, int skip, int take)
+        {
+            var db = _database();
+            return db.Execute(() =>
+            {
+                var conditions = new List<string>();
+                using (var columns = db.CreateCommand())
+                {
+                    columns.CommandType = CommandType.Text;
+                    columns.CommandText = @"
+select c.name, t.name from sys.columns c
+join sys.types t on t.user_type_id = c.user_type_id
+where c.object_id = object_id(@View) order by c.column_id;";
+                    AddParameter(columns, "View", ViewName(storeName));
+
+                    using var reader = columns.ExecuteReader();
+                    while (reader.Read())
+                    {
+                        var expression = SearchExpression(QuoteColumn("v", reader.GetString(0)), reader.GetString(1));
+                        if (expression != null)
+                        {
+                            conditions.Add(expression + " like @Term");
+                        }
+                    }
+                }
+
+                conditions.Add(@"exists (
+    select 1 from tblBigTableReference r
+    left outer join tblBigTableIdentity i on r.RefIdValue = i.pkId
+    where r.pkId = v.StoreId and (" + string.Join(" or ", ReferenceColumns.Select(c => c + " like @Term")) + "))");
+
+                var where = " where " + string.Join(" or ", conditions);
+                var pattern = LikePattern(term);
+
+                long total;
+                using (var count = db.CreateCommand())
+                {
+                    count.CommandType = CommandType.Text;
+                    count.CommandText = "select count_big(*) from " + ViewName(storeName) + " v" + where;
+                    AddParameter(count, "Term", pattern);
+                    total = Convert.ToInt64(count.ExecuteScalar());
+                }
+
+                using var command = db.CreateCommand();
+                command.CommandType = CommandType.Text;
+                command.CommandText = "select v.* from " + ViewName(storeName) + " v" + where
+                    + " order by v.StoreId offset @Skip rows fetch next @Take rows only";
+                AddParameter(command, "Term", pattern);
+                AddParameter(command, "Skip", skip);
+                AddParameter(command, "Take", take);
+
+                using var rowReader = command.ExecuteReader();
+                var rows = new List<IReadOnlyDictionary<string, object>>();
+                while (rowReader.Read())
+                {
+                    rows.Add(ReadRow(rowReader));
+                }
+
+                return new RawSearchResult(total, rows);
+            });
+        }
+
+        private const string Collation = " collate Latin1_General_100_CI_AS";
+
+        private static readonly string[] ReferenceColumns =
+        [
+            SearchExpression("r.BooleanValue", "bit"),
+            SearchExpression("r.IntegerValue", "int"),
+            SearchExpression("r.LongValue", "bigint"),
+            SearchExpression("r.DateTimeValue", "datetime"),
+            SearchExpression("r.GuidValue", "uniqueidentifier"),
+            SearchExpression("r.FloatValue", "float"),
+            SearchExpression("r.StringValue", "nvarchar"),
+            SearchExpression("r.DecimalValue", "decimal"),
+            SearchExpression("r.ExternalIdValue", "uniqueidentifier"),
+            "(cast(r.RefIdValue as nvarchar(50)) + N':' + cast(i.Guid as nvarchar(50)))" + Collation
+        ];
+
+        /// <summary>
+        /// The column as the text the explorer shows for it, so what is searched is what is seen:
+        /// booleans as true/false, dates as ISO 8601. Null for binary columns, which have no text.
+        /// </summary>
+        internal static string SearchExpression(string column, string sqlType)
+        {
+            switch (sqlType?.ToLowerInvariant())
+            {
+                case "binary":
+                case "varbinary":
+                case "image":
+                case "timestamp":
+                case "rowversion":
+                    return null;
+                case "bit":
+                    return "(case " + column + " when 1 then N'true' when 0 then N'false' end)" + Collation;
+                case "date":
+                case "datetime":
+                case "datetime2":
+                case "smalldatetime":
+                case "datetimeoffset":
+                    return "convert(nvarchar(50), " + column + ", 126)" + Collation;
+                default:
+                    return "cast(" + column + " as nvarchar(max))" + Collation;
+            }
+        }
+
+        /// <summary>A LIKE pattern for "contains", with the term's own wildcards taken literally.</summary>
+        internal static string LikePattern(string term) =>
+            "%" + (term ?? "").Replace("[", "[[]").Replace("%", "[%]").Replace("_", "[_]") + "%";
+
+        private static string QuoteColumn(string alias, string column) => alias + ".[" + column.Replace("]", "]]") + "]";
+
         internal static string ViewName(string storeName) => "[dbo].[VW_" + storeName.Replace("]", "]]") + "]";
 
         private static Dictionary<string, object> ReadRow(DbDataReader reader)
@@ -175,4 +294,7 @@ order by r.PropertyName, r.[Index], r.IsKey desc";
 
     /// <param name="TypeName">The .NET type as DDS stored it: an assembly-qualified name that may no longer resolve.</param>
     public sealed record RawProperty(string Name, string MapType, string TypeName);
+
+    /// <param name="Total">How many items match, across every page.</param>
+    public sealed record RawSearchResult(long Total, IReadOnlyList<IReadOnlyDictionary<string, object>> Rows);
 }

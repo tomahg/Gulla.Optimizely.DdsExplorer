@@ -10,8 +10,9 @@ namespace Gulla.Optimizely.DdsExplorer.Services
         /// <returns>Null when no store has that name.</returns>
         StoreDetails GetStore(string storeName);
 
+        /// <param name="search">When set, only items where some value contains it (case-insensitive).</param>
         /// <returns>Null when no store has that name.</returns>
-        ItemPage GetItems(string storeName, int page);
+        ItemPage GetItems(string storeName, int page, string search = null);
 
         /// <returns>Null when the store or the item does not exist.</returns>
         ItemDetails GetItem(string storeName, string id);
