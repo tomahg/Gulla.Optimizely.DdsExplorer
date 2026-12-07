@@ -137,28 +137,48 @@ namespace Gulla.Optimizely.DdsExplorer.Services
             };
         }
 
-        public ItemPage GetItems(string storeName, int page)
+        public ItemPage GetItems(string storeName, int page, string search = null)
         {
             var pageSize = PageSize;
             page = Math.Max(1, page);
+            search = string.IsNullOrWhiteSpace(search) ? null : search.Trim();
 
             var store = OpenForReading(storeName, out var loadError);
             if (store == null)
             {
-                return loadError == null ? null : GetRawItems(storeName, page, pageSize);
+                return loadError == null ? null : GetRawItems(storeName, page, pageSize, search);
             }
-
-            // Both Count() and Skip/Take are translated to SQL by the DDS query provider
-            // (ROW_NUMBER() ordered by Id when no order is given), so only one page is loaded.
-            var query = store.ItemsAsPropertyBag();
-            long total = query.Count();
-            var bags = query.Skip((page - 1) * pageSize).Take(pageSize).ToList();
 
             var columns = Describe(store)
                 .Where(p => p.MapType == PropertyMapType.Inline)
                 .Take(PreviewColumnCount)
                 .Select(p => p.Name)
                 .ToList();
+
+            long total;
+            List<PropertyBag> bags;
+            if (search == null)
+            {
+                // Both Count() and Skip/Take are translated to SQL by the DDS query provider
+                // (ROW_NUMBER() ordered by Id when no order is given), so only one page is loaded.
+                var query = store.ItemsAsPropertyBag();
+                total = query.Count();
+                bags = query.Skip((page - 1) * pageSize).Take(pageSize).ToList();
+            }
+            else
+            {
+                // DDS LINQ cannot say "any property contains", so the matching page is found in
+                // SQL and its items then loaded through DDS, which gives them the same typed
+                // values as an unfiltered page.
+                var result = _raw.Search(store.Name, search, (page - 1) * pageSize, pageSize);
+                total = result.Total;
+                bags = result.Rows
+                    .Select(row => row.TryGetValue("Id", out var id) && Identity.TryParse(id?.ToString(), out var identity)
+                        ? store.LoadAsPropertyBag(identity)
+                        : null)
+                    .Where(bag => bag != null)
+                    .ToList();
+            }
 
             return new ItemPage
             {
@@ -461,7 +481,7 @@ namespace Gulla.Optimizely.DdsExplorer.Services
             };
         }
 
-        private ItemPage GetRawItems(string storeName, int page, int pageSize)
+        private ItemPage GetRawItems(string storeName, int page, int pageSize, string search)
         {
             var properties = _raw.GetProperties(storeName);
             if (properties == null)
@@ -475,13 +495,26 @@ namespace Gulla.Optimizely.DdsExplorer.Services
                 .Select(p => p.Name)
                 .ToList();
 
-            var rows = _raw.GetPage(storeName, (page - 1) * pageSize, pageSize);
+            var skip = (page - 1) * pageSize;
+            IReadOnlyList<IReadOnlyDictionary<string, object>> rows;
+            long total;
+            if (search == null)
+            {
+                rows = _raw.GetPage(storeName, skip, pageSize);
+                total = _raw.Count(storeName);
+            }
+            else
+            {
+                var result = _raw.Search(storeName, search, skip, pageSize);
+                rows = result.Rows;
+                total = result.Total;
+            }
 
             return new ItemPage
             {
                 Page = page,
                 PageSize = pageSize,
-                Total = _raw.Count(storeName),
+                Total = total,
                 Columns = columns,
                 Items = rows.Select(row => new ItemRow
                 {

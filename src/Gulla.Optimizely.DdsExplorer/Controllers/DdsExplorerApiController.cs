@@ -38,9 +38,9 @@ namespace Gulla.Optimizely.DdsExplorer.Controllers
         }
 
         [HttpGet("items")]
-        public IActionResult GetItems([FromQuery] string store, [FromQuery] int page = 1)
+        public IActionResult GetItems([FromQuery] string store, [FromQuery] int page = 1, [FromQuery] string search = null)
         {
-            var items = _service.GetItems(store, page);
+            var items = _service.GetItems(store, page, search);
             return items == null ? StoreNotFound(store) : Ok(items);
         }
 

@@ -8,7 +8,7 @@
     <TargetFramework>net8.0</TargetFramework>
     <!-- The one place the release version is set: package, assembly and file versions follow it,
          and the static assets are cache-busted by content hash (asp-append-version), not by it. -->
-    <Version>1.1.0</Version>
+    <Version>1.2.0</Version>
     <AddRazorSupportForMvc>true</AddRazorSupportForMvc>
     <PackageId>Gulla.Optimizely.DdsExplorer</PackageId>
     <ProjectName>Gulla.Optimizely.DdsExplorer</ProjectName>
@@ -21,7 +21,7 @@
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageRequireLicenseAcceptance>false</PackageRequireLicenseAcceptance>
     <PackageReadmeFile>README.md</PackageReadmeFile>
-    <PackageReleaseNotes>The explorer now lives below the protected module root (/EPiServer/Gulla.Optimizely.DdsExplorer/ by default) instead of /DdsExplorer. The path can be set with the RoutePrefix option.</PackageReleaseNotes>
+    <PackageReleaseNotes>A store's items can be searched: the new search field finds every item where some value (Id, inline properties, collection elements and references) contains the text, case-insensitively. The search runs in SQL and its result is paged like the full list.</PackageReleaseNotes>
   </PropertyGroup>
 
   <ItemGroup>

@@ -197,7 +197,9 @@
 
     function initStorePage() {
         var storeName = config.store;
-        var state = { page: 1, total: 0, pageSize: 50, columns: [], selected: new Set(), itemCount: null, raw: false };
+        var state = { page: 1, total: 0, pageSize: 50, columns: [], selected: new Set(), itemCount: null, raw: false, search: '' };
+        // Bumped on every items request, so an answer that arrives after a newer one is dropped.
+        var itemsRequest = 0;
 
         // Raw mode: the definition does not load, so the store is read straight from the DDS
         // tables. Everything that writes through DDS is switched off; what remains is editing inline
@@ -263,7 +265,12 @@
             state.selected.clear();
             updateSelection();
 
-            return request('GET', api('/items', { store: storeName, page: state.page })).then(function (result) {
+            var params = { store: storeName, page: state.page };
+            if (state.search) params.search = state.search;
+            var current = ++itemsRequest;
+
+            return request('GET', api('/items', params)).then(function (result) {
+                if (current !== itemsRequest) return;
                 if (!result.ok) {
                     renderItemMessage(errorMessage(result, 'Could not load the items'), true);
                     return;
@@ -293,10 +300,12 @@
         }
 
         function renderItems(data) {
-            $('dds-item-total').textContent = '(' + formatNumber(data.total) + ')';
+            $('dds-item-total').textContent = state.search
+                ? '(' + formatNumber(data.total) + ' matching)'
+                : '(' + formatNumber(data.total) + ')';
 
             if (data.items.length === 0) {
-                renderItemMessage('This store has no items.');
+                renderItemMessage(state.search ? 'No item has a value containing "' + state.search + '".' : 'This store has no items.');
                 return;
             }
 
@@ -363,6 +372,25 @@
             }
         }
 
+        // Searched on the server, across every value of every item, so paging still runs in SQL.
+        // Typing waits for a pause before asking; Enter asks at once.
+        var searchTimer = null;
+        function search() {
+            clearTimeout(searchTimer);
+            var term = $('dds-item-search').value.trim();
+            if (term === state.search) return;
+            state.search = term;
+            state.page = 1;
+            loadItems();
+        }
+        $('dds-item-search').addEventListener('input', function () {
+            clearTimeout(searchTimer);
+            searchTimer = setTimeout(search, 350);
+        });
+        $('dds-item-search').addEventListener('keydown', function (e) {
+            if (e.key === 'Enter') search();
+        });
+
         $('dds-page-prev').addEventListener('click', function () { state.page--; loadItems(); });
         $('dds-page-next').addEventListener('click', function () { state.page++; loadItems(); });
 
@@ -383,7 +411,8 @@
         });
 
         function storeMessages(action) {
-            var count = state.total || state.itemCount;
+            // While searching, state.total counts only the matches; the action covers every item.
+            var count = state.search ? state.itemCount : (state.total || state.itemCount);
             var messages = [{ text: action + ' This cannot be undone.' + (count ? ' The store holds ' + formatNumber(count) + ' items.' : '') }];
             if (config.isSystemStore) messages.push(systemWarning);
             return messages;

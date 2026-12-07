@@ -23,6 +23,7 @@ html, body { margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFo
 
 .dds-list-header { display: flex; justify-content: space-between; align-items: center; margin: 1.5rem 0 .75rem; gap: 1rem; }
 .dds-list-header__title { font-size: 1.3rem; font-weight: 400; margin: 0; }
+.dds-list-header__actions { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
 
 .dds-input { padding: .35rem .5rem; border: 1px solid #ccc; border-radius: 2px; font-size: 14px; }
 .dds-input--search { width: 18rem; max-width: 100%; }
