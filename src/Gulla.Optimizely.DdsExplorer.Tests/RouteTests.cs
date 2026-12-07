@@ -16,13 +16,34 @@ namespace Gulla.Optimizely.DdsExplorer.Tests
         [InlineData("~/", "Gulla.Optimizely.DdsExplorer")]
         public void The_base_path_follows_the_protected_module_root(string rootPath, string expected)
         {
-            Assert.Equal(expected, DdsExplorerRoute.BasePath(new ProtectedModuleOptions { RootPath = rootPath }));
+            Assert.Equal(expected, DdsExplorerRoute.BasePath(new ProtectedModuleOptions { RootPath = rootPath }, new DdsExplorerOptions()));
         }
 
         [Fact]
         public void The_default_root_is_EPiServer()
         {
-            Assert.Equal("EPiServer/Gulla.Optimizely.DdsExplorer", DdsExplorerRoute.BasePath(new ProtectedModuleOptions()));
+            Assert.Equal("EPiServer/Gulla.Optimizely.DdsExplorer", DdsExplorerRoute.BasePath(new ProtectedModuleOptions(), new DdsExplorerOptions()));
+        }
+
+        [Theory]
+        [InlineData("admin-tools/dds", "admin-tools/dds")]
+        [InlineData("/EPiServer/ddsexplorer/", "EPiServer/ddsexplorer")]
+        [InlineData("~/DdsExplorer", "DdsExplorer")]
+        public void A_configured_route_prefix_replaces_the_whole_path(string routePrefix, string expected)
+        {
+            var options = new DdsExplorerOptions { RoutePrefix = routePrefix };
+            Assert.Equal(expected, DdsExplorerRoute.BasePath(new ProtectedModuleOptions { RootPath = "~/admin/" }, options));
+        }
+
+        [Theory]
+        [InlineData(null)]
+        [InlineData("")]
+        [InlineData("  ")]
+        [InlineData("/")]
+        public void An_empty_route_prefix_falls_back_to_the_module_path(string routePrefix)
+        {
+            var options = new DdsExplorerOptions { RoutePrefix = routePrefix };
+            Assert.Equal("admin/Gulla.Optimizely.DdsExplorer", DdsExplorerRoute.BasePath(new ProtectedModuleOptions { RootPath = "~/admin/" }, options));
         }
 
         [Theory]

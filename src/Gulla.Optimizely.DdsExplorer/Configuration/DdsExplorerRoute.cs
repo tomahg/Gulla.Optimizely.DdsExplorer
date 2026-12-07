@@ -13,6 +13,7 @@ namespace Gulla.Optimizely.DdsExplorer.Configuration
     /// site sets for that path (blocked on front-end servers, CSP, redirects) cover it too. The root
     /// is configurable (<see cref="ProtectedModuleOptions.RootPath"/>, <c>~/EPiServer/</c> by default),
     /// so the path is resolved at startup rather than written into the route attributes.
+    /// <see cref="DdsExplorerOptions.RoutePrefix"/> overrides it.
     /// </summary>
     internal static class DdsExplorerRoute
     {
@@ -20,13 +21,23 @@ namespace Gulla.Optimizely.DdsExplorer.Configuration
         public const string ModuleName = "Gulla.Optimizely.DdsExplorer";
 
         /// <summary>
-        /// The base path without leading or trailing slash, e.g. <c>EPiServer/Gulla.Optimizely.DdsExplorer</c>.
+        /// The base path without leading or trailing slash, e.g. <c>EPiServer/Gulla.Optimizely.DdsExplorer</c>:
+        /// the configured <see cref="DdsExplorerOptions.RoutePrefix"/> if there is one, otherwise the
+        /// module path below the protected module root.
         /// </summary>
-        public static string BasePath(ProtectedModuleOptions options)
+        public static string BasePath(ProtectedModuleOptions protectedModuleOptions, DdsExplorerOptions explorerOptions)
         {
-            var root = (options?.RootPath ?? "~/EPiServer/").TrimStart('~').Trim('/');
+            var prefix = Normalize(explorerOptions?.RoutePrefix);
+            if (prefix.Length > 0)
+            {
+                return prefix;
+            }
+
+            var root = Normalize(protectedModuleOptions?.RootPath ?? "~/EPiServer/");
             return root.Length == 0 ? ModuleName : root + "/" + ModuleName;
         }
+
+        private static string Normalize(string path) => (path ?? "").Trim().TrimStart('~').Trim('/');
 
         /// <summary>
         /// Replaces the <see cref="DdsExplorerController.RoutePrefix"/> placeholder that starts the
@@ -73,15 +84,17 @@ namespace Gulla.Optimizely.DdsExplorer.Configuration
     internal sealed class DdsExplorerMvcSetup : IConfigureOptions<MvcOptions>
     {
         private readonly IOptions<ProtectedModuleOptions> _protectedModuleOptions;
+        private readonly IOptions<DdsExplorerOptions> _explorerOptions;
 
-        public DdsExplorerMvcSetup(IOptions<ProtectedModuleOptions> protectedModuleOptions)
+        public DdsExplorerMvcSetup(IOptions<ProtectedModuleOptions> protectedModuleOptions, IOptions<DdsExplorerOptions> explorerOptions)
         {
             _protectedModuleOptions = protectedModuleOptions;
+            _explorerOptions = explorerOptions;
         }
 
         public void Configure(MvcOptions options)
         {
-            options.Conventions.Add(new DdsExplorerRouteConvention(DdsExplorerRoute.BasePath(_protectedModuleOptions.Value)));
+            options.Conventions.Add(new DdsExplorerRouteConvention(DdsExplorerRoute.BasePath(_protectedModuleOptions.Value, _explorerOptions.Value)));
         }
     }
 }
