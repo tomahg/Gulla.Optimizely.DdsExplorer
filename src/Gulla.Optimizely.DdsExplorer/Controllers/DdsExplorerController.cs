@@ -24,9 +24,9 @@ namespace Gulla.Optimizely.DdsExplorer.Controllers
         private readonly SystemStoreClassifier _classifier;
         private readonly string _basePath;
 
-        public DdsExplorerController(IAntiforgery antiforgery, IOptions<AntiforgeryOptions> antiforgeryOptions, SystemStoreClassifier classifier, IOptions<ProtectedModuleOptions> protectedModuleOptions)
+        public DdsExplorerController(IAntiforgery antiforgery, IOptions<AntiforgeryOptions> antiforgeryOptions, SystemStoreClassifier classifier, IOptions<ProtectedModuleOptions> protectedModuleOptions, IOptions<DdsExplorerOptions> explorerOptions)
         {
-            _basePath = DdsExplorerRoute.BasePath(protectedModuleOptions.Value);
+            _basePath = DdsExplorerRoute.BasePath(protectedModuleOptions.Value, explorerOptions.Value);
             _antiforgery = antiforgery;
             _antiforgeryOptions = antiforgeryOptions.Value;
             _classifier = classifier;

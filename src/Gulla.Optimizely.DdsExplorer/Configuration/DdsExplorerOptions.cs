@@ -10,6 +10,13 @@ namespace Gulla.Optimizely.DdsExplorer.Configuration
         public int PageSize { get; set; } = 50;
 
         /// <summary>
+        /// The explorer's path, relative to the site root, e.g. <c>admin-tools/dds</c>. When empty,
+        /// the explorer lives below the protected module root: <c>Optimizely/Gulla.Optimizely.DdsExplorer</c>
+        /// by default. Read once at startup; changing it needs a restart.
+        /// </summary>
+        public string RoutePrefix { get; set; }
+
+        /// <summary>
         /// Store name prefixes that mark a store as belonging to Optimizely itself. Such stores get
         /// a "System" badge and an extra warning before they are emptied or deleted — deleting one
         /// can break the site. They are never blocked; this is a warning, not a lock.

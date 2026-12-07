@@ -25,7 +25,7 @@ builder.Services.AddDdsExplorer();
 
 Log in as an administrator, open **Settings**, and pick **DDS Explorer** under **Tools**.
 
-The explorer lives below the protected module root, at `/Optimizely/Gulla.Optimizely.DdsExplorer/` by default. If the site moves that root (`ProtectedModuleOptions.RootPath`), the explorer moves with it.
+The explorer lives below the protected module root, at `/Optimizely/Gulla.Optimizely.DdsExplorer/` by default. If the site moves that root (`ProtectedModuleOptions.RootPath`), the explorer moves with it. To put it somewhere else, set `RoutePrefix` (see [Configuration](#configuration)).
 
 - **Stores** — every store with its item count and number of properties, filterable by name. Stores that look like they belong to Optimizely are badged **System**.
 - **A store** — its definition (each property's name, CLR type, mapping kind and whether it can be edited here) and its items, 50 per page. Paging runs in SQL, so large stores are fine.
@@ -107,6 +107,7 @@ or in `appsettings.json`:
 | Option | Default | Meaning |
 |---|---|---|
 | `PageSize` | `50` | Items per page, 1–1000. |
+| `RoutePrefix` | empty | The explorer's path from the site root, e.g. `admin-tools/dds`. Empty means below the protected module root: `Optimizely/Gulla.Optimizely.DdsExplorer`. Read at startup; a change needs a restart. |
 | `SystemStorePrefixes` | `EPiServer.`, `Episerver.`, `Optimizely.`, `Mediachase.`, `EPiServer_`, `Episerver_`, `Optimizely_`, `Forms.`, `Find.` | Store name prefixes badged **System** (matched case-insensitively). Setting it replaces the whole list. |
 
 ## Authorization
