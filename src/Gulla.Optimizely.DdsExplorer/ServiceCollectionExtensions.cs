@@ -4,8 +4,10 @@ using System.Linq;
 using Gulla.Optimizely.DdsExplorer.Configuration;
 using Gulla.Optimizely.DdsExplorer.Services;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 
 namespace Gulla.Optimizely.DdsExplorer
@@ -102,6 +104,8 @@ namespace Gulla.Optimizely.DdsExplorer
             // IOptionsMonitor would never see an edited appsettings.json.
             services.AddSingleton<IOptionsChangeTokenSource<DdsExplorerOptions>>(sp =>
                 new ConfigurationChangeTokenSource<DdsExplorerOptions>(sp.GetRequiredService<IConfiguration>().GetSection(ConfigurationSection)));
+
+            services.TryAddEnumerable(ServiceDescriptor.Singleton<IConfigureOptions<MvcOptions>, DdsExplorerMvcSetup>());
 
             services.AddSingleton<SystemStoreClassifier>();
             services.AddSingleton<DdsItemSerializer>();
