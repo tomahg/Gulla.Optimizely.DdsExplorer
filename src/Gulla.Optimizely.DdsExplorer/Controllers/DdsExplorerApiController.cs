@@ -10,7 +10,8 @@ namespace Gulla.Optimizely.DdsExplorer.Controllers
     /// <summary>
     /// The store name travels in the query string rather than in the path: names are free text
     /// (dots, slashes, spaces), and a catch-all segment can only ever be the last one.
-    /// Every mutating action validates the antiforgery token the page renders.
+    /// Every mutating action validates the antiforgery token the page renders, and is refused with
+    /// 403 when the configured <see cref="DdsExplorerOptions.Mode"/> does not allow it.
     /// </summary>
     [Route(DdsExplorerController.RoutePrefix + "/api")]
     [Authorize(Policy = DdsExplorerAuthorizationPolicy.Default)]
@@ -53,6 +54,7 @@ namespace Gulla.Optimizely.DdsExplorer.Controllers
 
         [HttpPut("item")]
         [ValidateAntiForgeryToken]
+        [RequiresOperation(DdsExplorerOperation.Edit)]
         public IActionResult SaveItem([FromQuery] string store, [FromQuery] string id, [FromBody] SaveItemRequest request)
         {
             var result = _service.SaveItem(store, id, request?.Json, request?.Version, UserName);
@@ -71,6 +73,7 @@ namespace Gulla.Optimizely.DdsExplorer.Controllers
 
         [HttpDelete("item")]
         [ValidateAntiForgeryToken]
+        [RequiresOperation(DdsExplorerOperation.Delete)]
         public IActionResult DeleteItem([FromQuery] string store, [FromQuery] string id)
         {
             return _service.DeleteItem(store, id, UserName)
@@ -80,6 +83,7 @@ namespace Gulla.Optimizely.DdsExplorer.Controllers
 
         [HttpPost("items/delete")]
         [ValidateAntiForgeryToken]
+        [RequiresOperation(DdsExplorerOperation.Delete)]
         public IActionResult DeleteItems([FromQuery] string store, [FromBody] DeleteItemsRequest request)
         {
             var deleted = _service.DeleteItems(store, request?.Ids ?? [], UserName);
@@ -88,6 +92,7 @@ namespace Gulla.Optimizely.DdsExplorer.Controllers
 
         [HttpPost("store/empty")]
         [ValidateAntiForgeryToken]
+        [RequiresOperation(DdsExplorerOperation.Delete)]
         public IActionResult EmptyStore([FromQuery] string name, [FromBody] ConfirmRequest request)
         {
             if (!Confirmed(name, request))
@@ -101,6 +106,7 @@ namespace Gulla.Optimizely.DdsExplorer.Controllers
 
         [HttpPost("store/delete")]
         [ValidateAntiForgeryToken]
+        [RequiresOperation(DdsExplorerOperation.Delete)]
         public IActionResult DeleteStore([FromQuery] string name, [FromBody] ConfirmRequest request)
         {
             if (!Confirmed(name, request))

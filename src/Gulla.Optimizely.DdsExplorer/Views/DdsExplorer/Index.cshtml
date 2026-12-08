@@ -5,8 +5,19 @@
 <section id="dds-store-list-page">
     <h1 class="dds-page__title">DDS Explorer</h1>
     <p class="dds-page__lead">
-        Browse the Dynamic Data Store. Open a store to see its definition and items; items can be
-        viewed, edited and deleted, and whole stores emptied or deleted.
+        Browse the Dynamic Data Store. Open a store to see its definition and items;
+        @if (Model.CanDelete)
+        {
+            @:items can be viewed, edited and deleted, and whole stores emptied or deleted.
+        }
+        else if (Model.CanEdit)
+        {
+            @:items can be viewed and edited.
+        }
+        else
+        {
+            @:items can be viewed.
+        }
     </p>
 
     <div class="dds-list-header">

@@ -70,6 +70,28 @@ Saving is strict, and a save that breaks any rule is rejected as a whole:
 
 The item is saved the way its owner would save it: loaded as its own CLR type, only the changed properties set, then saved. References and collections are left exactly as they were. An item whose CLR type cannot be loaded cannot be edited at all.
 
+### Read-only and no-delete mode
+
+Set `Mode` to limit what the explorer can change, for example in production:
+
+| `Mode` | View | Edit | Delete item, delete selected, empty store, delete store |
+|---|---|---|---|
+| `Full` (default) | ✔ | ✔ | ✔ |
+| `DisableDelete` | ✔ | ✔ | – |
+| `ReadOnly` | ✔ | – | – |
+
+```json
+{
+  "Gulla": {
+    "DdsExplorer": {
+      "Mode": "ReadOnly"
+    }
+  }
+}
+```
+
+The API enforces the mode, not just the page: a request for something the mode does not allow is answered with **403 Forbidden** and changes nothing, however it was sent. The page shows a note about the mode and leaves out the buttons it would refuse. The mode is read at startup; a change needs a restart.
+
 ### Broken stores
 
 A store whose definition no longer loads is badged **Broken** in the list.
@@ -100,6 +122,7 @@ If the site's minimum log level is above Information, these entries are dropped.
 builder.Services.AddDdsExplorer(options =>
 {
     options.PageSize = 100;
+    options.Mode = DdsExplorerMode.DisableDelete;
     options.SystemStorePrefixes = ["EPiServer.", "Optimizely.", "MyCompany.Internal."];
 });
 ```
@@ -111,6 +134,7 @@ or in `appsettings.json`:
   "Gulla": {
     "DdsExplorer": {
       "PageSize": 100,
+      "Mode": "DisableDelete",
       "SystemStorePrefixes": ["EPiServer.", "Optimizely.", "MyCompany.Internal."]
     }
   }
@@ -121,6 +145,7 @@ or in `appsettings.json`:
 
 | Option | Default | Meaning |
 |---|---|---|
+| `Mode` | `Full` | `Full`, `DisableDelete` (edit, never delete) or `ReadOnly` (view only). Enforced by the API. Read at startup; a change needs a restart. See [Read-only and no-delete mode](#read-only-and-no-delete-mode). |
 | `PageSize` | `50` | Items per page, 1–1000. |
 | `RoutePrefix` | empty | The explorer's path from the site root, e.g. `admin-tools/dds`. Empty means below the protected module root: `EPiServer/Gulla.Optimizely.DdsExplorer`. Read at startup; a change needs a restart. |
 | `SystemStorePrefixes` | `EPiServer.`, `Episerver.`, `Optimizely.`, `Mediachase.`, `EPiServer_`, `Episerver_`, `Optimizely_`, `Forms.`, `Find.` | Store name prefixes badged **System** (matched case-insensitively). Setting it replaces the whole list. |

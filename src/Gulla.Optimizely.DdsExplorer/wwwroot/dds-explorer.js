@@ -5,6 +5,15 @@
 
     function $(id) { return document.getElementById(id); }
 
+    /**
+     * Buttons for what the configured mode does not allow are not rendered at all, so wiring
+     * them up must cope with their absence. The API refuses those operations either way.
+     */
+    function on(id, event, handler) {
+        var node = $(id);
+        if (node) node.addEventListener(event, handler);
+    }
+
     function el(tag, attrs, children) {
         var node = document.createElement(tag);
         if (attrs) {
@@ -212,15 +221,22 @@
             note.appendChild(document.createTextNode(
                 'Usually a property\'s type came from an assembly that is no longer installed — the stores of an add-on that has since been uninstalled, for example. ' +
                 'The store is shown straight from the database: types as stored text, collections and references as their raw rows. ' +
-                'Inline values whose type still loads can be edited, written directly to their database columns; collections and references are read-only. ' +
-                'Items cannot be deleted one by one, but the store can be deleted.'));
+                (config.canEdit
+                    ? 'Inline values whose type still loads can be edited, written directly to their database columns; collections and references are read-only. '
+                    : '') +
+                (config.canDelete
+                    ? 'Items cannot be deleted one by one, but the store can be deleted.'
+                    : '')));
             note.appendChild(el('div', { className: 'dds-alert__detail' }, [el('code', { text: loadError })]));
             note.hidden = false;
 
             var empty = $('dds-empty-store');
-            empty.disabled = true;
-            empty.title = 'Emptying needs the store definition, which cannot be loaded. Delete the store instead.';
-            $('dds-delete-selected').hidden = true;
+            if (empty) {
+                empty.disabled = true;
+                empty.title = 'Emptying needs the store definition, which cannot be loaded. Delete the store instead.';
+            }
+            var deleteSelected = $('dds-delete-selected');
+            if (deleteSelected) deleteSelected.hidden = true;
         }
 
         function showStoreError(message) {
@@ -235,8 +251,9 @@
                 if (!result.ok) {
                     showStoreError(errorMessage(result, 'Could not load the store'));
                     // Nothing below applies to a store that did not load — or does not exist.
-                    $('dds-empty-store').disabled = true;
-                    $('dds-delete-store').disabled = true;
+                    ['dds-empty-store', 'dds-delete-store'].forEach(function (id) {
+                        if ($(id)) $(id).disabled = true;
+                    });
                     renderItemMessage('The items were not loaded.');
                     return false;
                 }
@@ -253,7 +270,7 @@
                         el('td', null, [el('code', { text: p.name })]),
                         el('td', null, [el('code', { text: p.type })]),
                         el('td', { text: p.mapType }),
-                        el('td', { text: p.editable ? 'Yes' : 'No' })
+                        config.canEdit ? el('td', { text: p.editable ? 'Yes' : 'No' }) : null
                     ]));
                 });
                 $('dds-definition-summary').textContent = '(' + store.properties.length + ' properties)';
@@ -319,10 +336,14 @@
                 });
             });
 
+            // Ticking items is only for "Delete selected", which a raw store and a mode
+            // without deleting do not have.
+            var selectable = !state.raw && !!config.canDelete;
+
             var head = $('dds-item-head');
             head.textContent = '';
             head.appendChild(el('tr', null, [
-                state.raw ? null : el('th', { className: 'dds-table__check' }, [selectAll]),
+                selectable ? el('th', { className: 'dds-table__check' }, [selectAll]) : null,
                 el('th', { text: 'Id' })
             ].concat(data.columns.map(function (c) { return el('th', { text: c }); }))));
 
@@ -333,7 +354,7 @@
                 check.addEventListener('change', function () { toggle(item.id, check.checked); });
 
                 var cells = [
-                    state.raw ? null : el('td', { className: 'dds-table__check' }, [check]),
+                    selectable ? el('td', { className: 'dds-table__check' }, [check]) : null,
                     el('td', null, [el('a', {
                         href: '#', className: 'dds-item-link', text: item.id,
                         onclick: function (e) { e.preventDefault(); openItem(item.id); }
@@ -359,6 +380,7 @@
 
         function updateSelection() {
             var button = $('dds-delete-selected');
+            if (!button) return;
             button.disabled = state.selected.size === 0;
             button.textContent = state.selected.size ? 'Delete selected (' + state.selected.size + ')' : 'Delete selected';
 
@@ -394,7 +416,7 @@
         $('dds-page-prev').addEventListener('click', function () { state.page--; loadItems(); });
         $('dds-page-next').addEventListener('click', function () { state.page++; loadItems(); });
 
-        $('dds-delete-selected').addEventListener('click', function () {
+        on('dds-delete-selected', 'click', function () {
             var ids = Array.from(state.selected);
             confirmDialog({
                 title: 'Delete ' + ids.length + ' item' + (ids.length === 1 ? '' : 's') + '?',
@@ -418,7 +440,7 @@
             return messages;
         }
 
-        $('dds-empty-store').addEventListener('click', function () {
+        on('dds-empty-store', 'click', function () {
             confirmDialog({
                 title: 'Empty store?',
                 messages: storeMessages('Every item in "' + storeName + '" is deleted. The store and its definition are kept.'),
@@ -435,7 +457,7 @@
             });
         });
 
-        $('dds-delete-store').addEventListener('click', function () {
+        on('dds-delete-store', 'click', function () {
             confirmDialog({
                 title: 'Delete store?',
                 messages: storeMessages('The store "' + storeName + '", its definition and every item in it are deleted.'),
@@ -458,10 +480,13 @@
             $('dds-item-view').hidden = editing;
             $('dds-item-editor').hidden = !editing;
             $('dds-item-warning').hidden = !editing;
-            $('dds-item-edit').hidden = editing;
-            $('dds-item-cancel').hidden = !editing;
-            $('dds-item-save').hidden = !editing;
-            $('dds-item-delete').hidden = editing;
+            if (config.canEdit) {
+                $('dds-item-edit').hidden = editing;
+                $('dds-item-cancel').hidden = !editing;
+                $('dds-item-save').hidden = !editing;
+            }
+            // A raw item is database rows, not something DDS can load or delete.
+            if (config.canDelete) $('dds-item-delete').hidden = editing || !!(item && item.raw);
             if (editing) $('dds-item-editor').focus();
         }
 
@@ -489,9 +514,10 @@
 
                 var note = $('dds-item-readonly-note');
                 var edit = $('dds-item-edit');
-                edit.disabled = !item.canEdit;
-                edit.title = item.canEdit ? '' : item.cannotEditReason;
-                if (!item.canEdit) {
+                if (!config.canEdit) {
+                    // Nothing can be edited in this mode, so why this item could not be is moot.
+                    note.hidden = true;
+                } else if (!item.canEdit) {
                     note.textContent = 'This item cannot be edited: ' + item.cannotEditReason;
                     note.hidden = false;
                 } else if (item.readOnlyProperties.length) {
@@ -502,10 +528,13 @@
                 }
 
                 setEditing(false);
-                // A raw item is database rows, not something DDS can load or delete. Its inline
-                // values may still be editable, straight in their columns; otherwise there is no Edit.
-                edit.hidden = !!item.raw && !item.canEdit;
-                $('dds-item-delete').hidden = !!item.raw;
+                if (edit) {
+                    edit.disabled = !item.canEdit;
+                    edit.title = item.canEdit ? '' : item.cannotEditReason;
+                    // A raw item's inline values may still be editable, straight in their columns;
+                    // otherwise there is no Edit.
+                    edit.hidden = !!item.raw && !item.canEdit;
+                }
                 $('dds-item').showModal();
             });
         }
@@ -521,17 +550,17 @@
             if (mayDiscardEdits()) $('dds-item').close();
         });
 
-        $('dds-item-edit').addEventListener('click', function () {
+        on('dds-item-edit', 'click', function () {
             if (item && item.canEdit) setEditing(true);
         });
 
-        $('dds-item-cancel').addEventListener('click', function () {
+        on('dds-item-cancel', 'click', function () {
             $('dds-item-editor').value = item.json;
             showItemErrors(null);
             setEditing(false);
         });
 
-        $('dds-item-save').addEventListener('click', function () {
+        on('dds-item-save', 'click', function () {
             var save = $('dds-item-save');
             save.disabled = true;
 
@@ -553,7 +582,7 @@
                 });
         });
 
-        $('dds-item-delete').addEventListener('click', function () {
+        on('dds-item-delete', 'click', function () {
             var id = item.id;
             $('dds-item').close();
             confirmDialog({
