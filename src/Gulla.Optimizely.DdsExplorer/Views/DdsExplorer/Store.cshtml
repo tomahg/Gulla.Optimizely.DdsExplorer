@@ -13,10 +13,13 @@
                 <span class="dds-badge dds-badge--system" title="This store appears to belong to Optimizely. Changing it can break the site.">System</span>
             }
         </h1>
-        <div class="dds-store-header__actions">
-            <button type="button" class="dds-button" id="dds-empty-store">Empty store</button>
-            <button type="button" class="dds-button dds-button--danger" id="dds-delete-store">Delete store</button>
-        </div>
+        @if (Model.CanDelete)
+        {
+            <div class="dds-store-header__actions">
+                <button type="button" class="dds-button" id="dds-empty-store">Empty store</button>
+                <button type="button" class="dds-button dds-button--danger" id="dds-delete-store">Delete store</button>
+            </div>
+        }
     </div>
 
     <div id="dds-store-raw" class="dds-alert dds-alert--warning" hidden></div>
@@ -26,7 +29,7 @@
         <summary>Definition <span id="dds-definition-summary" class="dds-muted"></span></summary>
         <table class="dds-table dds-table--compact">
             <thead>
-                <tr><th>Property</th><th>Type</th><th>Mapping</th><th>Editable</th></tr>
+                <tr><th>Property</th><th>Type</th><th>Mapping</th>@if (Model.CanEdit) { <th>Editable</th> }</tr>
             </thead>
             <tbody id="dds-definition-rows"></tbody>
         </table>
@@ -36,7 +39,10 @@
         <h2 class="dds-list-header__title">Items <span id="dds-item-total" class="dds-muted"></span></h2>
         <div class="dds-list-header__actions">
             <input type="search" id="dds-item-search" class="dds-input dds-input--search" placeholder="Search all values" aria-label="Search all values in the store" />
-            <button type="button" class="dds-button dds-button--danger" id="dds-delete-selected" disabled>Delete selected</button>
+            @if (Model.CanDelete)
+            {
+                <button type="button" class="dds-button dds-button--danger" id="dds-delete-selected" disabled>Delete selected</button>
+            }
         </div>
     </div>
 
@@ -76,11 +82,17 @@
         <textarea id="dds-item-editor" class="dds-json dds-json--editor" spellcheck="false" hidden></textarea>
 
         <div class="dds-dialog__actions">
-            <button type="button" class="dds-button dds-button--danger" id="dds-item-delete">Delete item</button>
+            @if (Model.CanDelete)
+            {
+                <button type="button" class="dds-button dds-button--danger" id="dds-item-delete">Delete item</button>
+            }
             <span class="dds-dialog__spacer"></span>
-            <button type="button" class="dds-button" id="dds-item-edit">Edit</button>
-            <button type="button" class="dds-button" id="dds-item-cancel" hidden>Cancel</button>
-            <button type="button" class="dds-button dds-button--primary" id="dds-item-save" hidden>Save</button>
+            @if (Model.CanEdit)
+            {
+                <button type="button" class="dds-button" id="dds-item-edit">Edit</button>
+                <button type="button" class="dds-button" id="dds-item-cancel" hidden>Cancel</button>
+                <button type="button" class="dds-button dds-button--primary" id="dds-item-save" hidden>Save</button>
+            }
         </div>
     </div>
 </dialog>

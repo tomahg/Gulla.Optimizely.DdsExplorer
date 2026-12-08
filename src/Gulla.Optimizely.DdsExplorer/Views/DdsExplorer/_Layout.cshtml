@@ -22,6 +22,18 @@
     <episerver-common-settings />
     <platform-navigation-wrapper>
         <div class="dds-page">
+            @if (Model.Mode == DdsExplorerMode.ReadOnly)
+            {
+                <div class="dds-alert dds-alert--info" id="dds-mode-note">
+                    <strong>Read-only mode.</strong> Stores and items can be viewed, but nothing can be edited or deleted.
+                </div>
+            }
+            else if (Model.Mode == DdsExplorerMode.DisableDelete)
+            {
+                <div class="dds-alert dds-alert--info" id="dds-mode-note">
+                    <strong>Deleting is disabled.</strong> Items can be edited, but no item or store can be deleted, and no store emptied.
+                </div>
+            }
             @RenderBody()
         </div>
 
@@ -47,6 +59,8 @@
             root: @Html.Raw(System.Text.Json.JsonSerializer.Serialize(root)),
             store: @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.StoreName)),
             isSystemStore: @(Model.IsSystemStore ? "true" : "false"),
+            canEdit: @(Model.CanEdit ? "true" : "false"),
+            canDelete: @(Model.CanDelete ? "true" : "false"),
             antiforgeryHeader: @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.AntiforgeryHeaderName)),
             antiforgeryToken: @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.AntiforgeryToken))
         };

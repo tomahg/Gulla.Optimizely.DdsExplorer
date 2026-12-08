@@ -8,7 +8,7 @@
     <TargetFramework>net10.0</TargetFramework>
     <!-- The one place the release version is set: package, assembly and file versions follow it,
          and the static assets are cache-busted by content hash (asp-append-version), not by it. -->
-    <Version>2.2.0</Version>
+    <Version>2.3.0</Version>
     <AddRazorSupportForMvc>true</AddRazorSupportForMvc>
     <PackageId>Gulla.Optimizely.DdsExplorer</PackageId>
     <ProjectName>Gulla.Optimizely.DdsExplorer</ProjectName>
@@ -21,7 +21,7 @@
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageRequireLicenseAcceptance>false</PackageRequireLicenseAcceptance>
     <PackageReadmeFile>README.md</PackageReadmeFile>
-    <PackageReleaseNotes>A store's items can be searched: the new search field finds every item where some value (Id, inline properties, collection elements and references) contains the text, case-insensitively. The search runs in SQL and its result is paged like the full list.</PackageReleaseNotes>
+    <PackageReleaseNotes>New Mode option: Full (default), DisableDelete (items can be edited, but nothing can be deleted or emptied) or ReadOnly (view only). The API enforces it and answers refused requests with 403; the page hides what the mode does not allow.</PackageReleaseNotes>
   </PropertyGroup>
 
   <ItemGroup>

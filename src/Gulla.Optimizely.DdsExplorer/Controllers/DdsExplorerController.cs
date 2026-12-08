@@ -23,10 +23,12 @@ namespace Gulla.Optimizely.DdsExplorer.Controllers
         private readonly AntiforgeryOptions _antiforgeryOptions;
         private readonly SystemStoreClassifier _classifier;
         private readonly string _basePath;
+        private readonly DdsExplorerMode _mode;
 
         public DdsExplorerController(IAntiforgery antiforgery, IOptions<AntiforgeryOptions> antiforgeryOptions, SystemStoreClassifier classifier, IOptions<ProtectedModuleOptions> protectedModuleOptions, IOptions<DdsExplorerOptions> explorerOptions)
         {
             _basePath = DdsExplorerRoute.BasePath(protectedModuleOptions.Value, explorerOptions.Value);
+            _mode = explorerOptions.Value.Mode;
             _antiforgery = antiforgery;
             _antiforgeryOptions = antiforgeryOptions.Value;
             _classifier = classifier;
@@ -62,6 +64,7 @@ namespace Gulla.Optimizely.DdsExplorer.Controllers
                 Root = Url.Content("~/" + _basePath),
                 StoreName = storeName,
                 IsSystemStore = storeName != null && _classifier.IsSystem(storeName),
+                Mode = _mode,
                 AntiforgeryHeaderName = tokens.HeaderName ?? _antiforgeryOptions.HeaderName ?? "RequestVerificationToken",
                 AntiforgeryToken = tokens.RequestToken
             });
